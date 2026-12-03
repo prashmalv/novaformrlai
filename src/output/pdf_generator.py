@@ -254,7 +254,7 @@ def _boq_element_table(group: dict, num_sets: int = 1, dxf_doc=None, acc_status:
     # height_mm = group['height_mm']
     height_mm = p_height
     no_sets   = max(1, el.quantity) * max(1, num_sets)
-
+    poly_status = el.poly_close_status
     req_type = el.element_type.value.lower()
     dim_str  = f"{int(el.length_mm)}X{int(el.width_mm)}"
     h_str    = f"{int(height_mm)}MM"
@@ -403,7 +403,7 @@ def _boq_element_table(group: dict, num_sets: int = 1, dxf_doc=None, acc_status:
         if el.is_column:
             from src.engine.column_accessories import compute_column_accessories
             acc, highlight_status = compute_column_accessories(el.length_mm, el.width_mm, height_mm, el.label, el.polygon_pts)
-            items.append(_col_accessories_table(acc, no_sets,'COLUMN ACCESSORIES', highlight_status))
+            items.append(_col_accessories_table(acc, no_sets,'COLUMN ACCESSORIES', highlight_status,poly_status))
             #items.extend(_col_accessories_table(acc, no_sets,'COLUMN ACCESSORIES', highlight_status))
 
         items.append(Spacer(1, 3*mm))
@@ -411,14 +411,14 @@ def _boq_element_table(group: dict, num_sets: int = 1, dxf_doc=None, acc_status:
         if el.is_wall:
             from src.engine.sharewall_accessories import compute_sharewall_accessories
             acc, highlight_status = compute_sharewall_accessories(el.length_mm, el.width_mm, height_mm, el.label, el.polygon_pts)
-            items.append(_col_accessories_table(acc, no_sets, 'SHEARWALL ACCESSORIES', highlight_status))
+            items.append(_col_accessories_table(acc, no_sets, 'SHEARWALL ACCESSORIES', highlight_status,poly_status))
             #items.extend(_col_accessories_table(acc, no_sets, 'SHEARWALL ACCESSORIES', highlight_status))
 
     items.append(Spacer(1, 3*mm))
     return items
 
 def _col_accessories_table( acc, no_sets: int, col,
-                highlight_status=False) -> Table:
+                highlight_status=False,poly_status=False) -> Table:
     """
     Compact accessories table appended below each element's panel table.
     """
@@ -439,13 +439,14 @@ def _col_accessories_table( acc, no_sets: int, col,
         f"Waller rows: {acc.num_rows}  |  "
         f"heights: {acc.positions_str}  |  "
         f"per row: {wallers_per_row} wallers + "
-        f"{tierods_per_row} tierods" )
+        f"{tierods_per_row} tierods | "
+        f"Poly Status :{poly_status}")
 
     # ---------------------------------------------------------
     # Main accessories header
     # ---------------------------------------------------------
-    col_color = colors.red if highlight_status else colors.white
-    header_bg = colors.white if highlight_status else _ACC_PURPLE
+    col_color = colors.red if (highlight_status or not poly_status) else colors.white
+    header_bg = colors.white if (highlight_status or not poly_status) else _ACC_PURPLE
 
     hdr_note = [
         Paragraph(
@@ -473,14 +474,18 @@ def _col_accessories_table( acc, no_sets: int, col,
         [f'Waller Sizes (mm) :{acc.total_waller_dimensions}'],
         [f'Tie Rod Sizes (mm) :{acc.total_tierod_dimensions}'],]
 
-    # ---------------------------------------------------------
     # Build rows
-    # ---------------------------------------------------------
-    if highlight_status:
-
+    warning_row = None
+    if not poly_status or highlight_status:
+        warning_message = (
+        "■ Need to manually verify accessories as the polygon is not closed"
+        
+        if not poly_status
+        else "■ Need to manually verify accessories"
+        )
         warning_header = [
             Paragraph(
-                "■ Need to manually verify accessories",
+                warning_message,
                 ParagraphStyle(
                     'accessory_warning',
                     fontSize=7.5,
@@ -502,8 +507,6 @@ def _col_accessories_table( acc, no_sets: int, col,
 
         # 0 = accessories header, 1 = column header, 2-4 = data
         rows = [hdr_note, col_hdr, *data_rows ]
-
-        warning_row = None
         accessory_header_row = 0
         column_header_row = 1
         data_start_row = 2

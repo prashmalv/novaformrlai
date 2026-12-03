@@ -7,7 +7,7 @@ def _get_schedule_regions(raw_texts_xy: list) -> list:
     """
     regions = []
     for kw in ('COLUMN SCHEDULE', 'SHEAR WALL SCHEDULE'):
-        matches = [(x, y) for x, y, t in raw_texts_xy if kw in t.upper()]
+        matches = [(x, y) for x, y, t, _ in raw_texts_xy if kw in t.upper()]
         if not matches:
             continue
         sec_x, sec_y = max(matches, key=lambda r: r[1])

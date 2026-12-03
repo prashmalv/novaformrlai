@@ -32,3 +32,5 @@ readme.md
 .sonar/
 sonar-project.properties
 test.py
+test1.py
+LineDistanceCode.py

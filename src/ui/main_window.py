@@ -1528,6 +1528,7 @@ class _DXFWorker(QThread):
 
                 # Unified Nova parser: reads schedule table + polygon geometry.
                 # Handles columns (C1, C2…) and shear walls (SW6, SW11…) in one pass.
+                #print("this is parse nova full1")
                 all_elements, all_boqs, nova_err = parse_nova_full(
                     self._path,
                     product_height_mm=self._product_h,
@@ -1535,7 +1536,7 @@ class _DXFWorker(QThread):
                     doc=_doc,
                 )
                 if all_elements:
-                    # print("this is parse nova full")
+                    #print("this is parse nova full2")
                     self.finished.emit({
                         'mode': 'nova',
                         'elements': all_elements, 'boqs': all_boqs, 'error': nova_err,

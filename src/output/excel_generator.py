@@ -122,7 +122,7 @@ def _box_border(ws, r1, c1, r2, c2, thick=_thick, thin=_thin):
             )
 
 
-def _accessories_block(ws, row, acc, no_sets, title, highlight_status,
+def _accessories_block(ws, row, acc, no_sets, title, highlight_status,poly_status,
                        col_start=2, col_end=9) -> int:
     """
     Column/Shearwall accessories mini-table — mirrors pdf_generator's
@@ -138,13 +138,19 @@ def _accessories_block(ws, row, acc, no_sets, title, highlight_status,
     wallers_per_row = (acc.total_wallers // acc.num_rows) if acc.num_rows else 0
     tierods_per_row = (acc.total_tierods // acc.num_rows) if acc.num_rows else 0
     rows_str = (f"Waller rows: {acc.num_rows}  |  heights: {acc.positions_str}  |  "
-                f"per row: {wallers_per_row} wallers + {tierods_per_row} tierods")
+                f"per row: {wallers_per_row} wallers + {tierods_per_row} tierods  | Poly Status : {poly_status}")
 
     # ── Optional "manually verify" warning row ─────────────────────────────
-    if highlight_status:
+    if not poly_status or highlight_status:
+        warning_message = (
+                "■ Need to manually verify accessories as the polygon is not closed"
+                
+                if not poly_status
+                else "■ Need to manually verify accessories"
+                )
         ws.merge_cells(start_row=row, start_column=col_start, end_row=row, end_column=col_end)
         c = ws.cell(row=row, column=col_start)
-        c.value = "\u25a0 Need to manually verify accessories"
+        c.value = f"\u25a0 {warning_message}"
         c.font  = Font(italic=True, bold=True, size=7.5, color="FF0000")
         c.fill  = PatternFill("solid", fgColor=_WHITE)
         c.alignment = Alignment(horizontal="left", vertical="center")
@@ -152,8 +158,8 @@ def _accessories_block(ws, row, acc, no_sets, title, highlight_status,
         row += 1
 
     # ── Accessory header (title + waller-row summary) ──────────────────────
-    header_bg = _WHITE if highlight_status else _ACC_PURPLE
-    header_fc = "FF0000" if highlight_status else _WHITE
+    header_bg = _WHITE if (highlight_status or not poly_status) else _ACC_PURPLE
+    header_fc = "FF0000" if (highlight_status or not poly_status) else _WHITE
     ws.merge_cells(start_row=row, start_column=col_start, end_row=row, end_column=col_end)
     c = ws.cell(row=row, column=col_start)
     c.value = f"{title}  \u2014  {rows_str}"
@@ -449,19 +455,20 @@ def _write_boq_sheet(wb, project: ProjectBOQ, boq_number: str = None, acc_status
         # Same computation modules as pdf_generator._boq_element_table — the
         # acc object and highlight_status flag are identical, only the table
         # rendering differs (openpyxl cells vs. reportlab Table).
+        poly_status =el.poly_close_status
         if acc_status:
             if el.is_column:
                 from src.engine.column_accessories import compute_column_accessories
                 acc, highlight_status = compute_column_accessories(
                     el.length_mm, el.width_mm, p_height, el.label, el.polygon_pts)
-                row = _accessories_block(ws, row, acc, no_sets, 'COLUMN ACCESSORIES', highlight_status)
+                row = _accessories_block(ws, row, acc, no_sets, 'COLUMN ACCESSORIES', highlight_status,poly_status)
                 row += 1   # gap after block
 
             if el.is_wall:
                 from src.engine.sharewall_accessories import compute_sharewall_accessories
                 acc, highlight_status = compute_sharewall_accessories(
                     el.length_mm, el.width_mm, p_height, el.label, el.polygon_pts)
-                row = _accessories_block(ws, row, acc, no_sets, 'SHEARWALL ACCESSORIES', highlight_status)
+                row = _accessories_block(ws, row, acc, no_sets, 'SHEARWALL ACCESSORIES', highlight_status,poly_status)
                 row += 1   # gap after block
 
         row += 2   # blank gap after block

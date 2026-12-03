@@ -52,7 +52,7 @@ def parse_nova_full(
 
     # ── Step 1: schedule table (authoritative dimensions) ─────────────────
     schedule = parse_nova_schedule_table(doc)
-
+    #print("this isschedule table :",schedule)
     # ── Step 1b: count plan-area label occurrences for schedule-only elements ─
     # For elements in the schedule that the polygon parser did not find in the
     # drawing, we count how many times their label TEXT appears in the plan area
@@ -79,7 +79,7 @@ def parse_nova_full(
                     continue
                 _cleaned = _clean_mtext_full(_raw)
                 if _cleaned:
-                    _pnf_raw_texts.append((_pos.x, _pos.y, _cleaned))
+                    _pnf_raw_texts.append((_pos.x, _pos.y, _cleaned,_ent.dxf.handle ))
             except Exception:
                 continue
 
@@ -92,7 +92,7 @@ def parse_nova_full(
 
     from collections import Counter as _PNFCtr
     _pnf_cnt = _PNFCtr()
-    for _lx, _ly, _lt in _pnf_raw_texts:
+    for _lx, _ly, _lt, _ in _pnf_raw_texts:
         _lt_u = _lt.strip().upper()
         if re.match(r'^(?!H-?\d)[A-Z]{1,3}-?\d+[A-Z]?$', _lt_u) and not _pnf_in_table(_lx, _ly):
             _pnf_cnt[_lt_u] += 1
@@ -123,6 +123,7 @@ def parse_nova_full(
     for label_up, (poly_elem, poly_boq) in sorted(poly_lookup.items()):
         seen.add(label_up)
         sched_val = schedule.get(label_up)
+        #print("get schedule value :",sched_val)
 
         if sched_val is not None and sched_val != 'AS_PER_PLAN':
             # Authoritative schedule dimension → override polygon geometry
