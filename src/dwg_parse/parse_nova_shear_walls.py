@@ -16,8 +16,9 @@ from src.dwg_parse.collect_attributes import _collect_attribute_texts
 from src.dwg_parse.is_annotation_layer import is_annotation_layer
 from src.models.element import StructuralElement, ElementType
 from src.engine.sharewall_accessories import _get_polygon_lengths
-from src.dwg_parse.label_to_poly_mapping import get_labels,get_polygons, assign_labels_to_polygons, expand_labels
+from src.dwg_parse.label_to_poly_mapping import get_labels,get_polygons, assign_labels_to_polygons
 from src.engine.panel_optimizer import optimize_polygon_element
+from src.dwg_parse.collect_label_from_nova_output import _L_COL_RE, _SHEAR_WALL_LABEL_RE,_NOVA_LABEL_RE
 from collections import Counter, defaultdict
 
 try:
@@ -34,6 +35,8 @@ except ImportError:
 """
 _SW_LABEL_RE = re.compile(r'^(?![Hh0-9])[A-Za-z]')
 _SW_LABEL_RE_COMMA = re.compile(r'^(?:[A-Z])\d+[A-Z]?(?:,(?:[A-Z])\d+[A-Z]?)*$')
+
+pattern =   r'^[A-GI-Z]{1,4}(?:[-_ ]?\d{1,5})?(?:[A-Z]{1,4})?$'
 
 # Column labels may contain a hyphen, underscore, or space before the number.
 _COLUMN_PREFIX = re.compile(r'^C[-_ ]?\d', re.I)
@@ -279,7 +282,7 @@ def parse_nova_shear_walls(
         for ph,pts_ply_status in all_polygons.items():
             if poly_h ==ph :
                 label1 = handle_id_label_dic[label_h]
-                print("Label,label_handle, poly_handle and distance=",label1,label_h,poly_h,poly_dist[poly_h])
+                #print("Label,label_handle, poly_handle and distance=",label1,label_h,poly_h,poly_dist[poly_h])
                 label_polys[label_h]=pts_ply_status
 
     # Classify each polygon and prepare unique element records            
@@ -303,24 +306,22 @@ def parse_nova_shear_walls(
         long_mm  = round(max(dimension_1, dimension_2))
         short_mm = round(min(dimension_1, dimension_2))
         label = handle_id_label_dic[label_h]
-        labels_list = expand_labels(label=label)
-        if len(labels_list) ==0:
+        if _SW_LABEL_RE_COMMA.match(label):
+            labels = [x.strip() for x in label.split(",")]
+        elif (re.fullmatch(pattern, label) or _L_COL_RE.search(label) or _SHEAR_WALL_LABEL_RE.search(label) or _NOVA_LABEL_RE.search(label)):
+            labels = [label]
+        else:
             continue
-        for lb in labels_list:
-            distinct_label_records.append((lb,(long_mm,short_mm),ic_cnt,oc_cnt))
-            polygon_details_by_record[(lb,(long_mm,short_mm),ic_cnt,oc_cnt)] = (pts,hunch_list,f_nets,ply_status)
-        # if _SW_LABEL_RE_COMMA.match(label):
-        #     labels = [x.strip() for x in label.split(",")]
-        #     for singal_label in labels:
-        #         distinct_label_records.append((singal_label,(long_mm,short_mm),ic_cnt,oc_cnt))
-        #         polygon_details_by_record[(singal_label,(long_mm,short_mm),ic_cnt,oc_cnt)] = (pts,hunch_list,f_nets,ply_status)
-        # else:
-        #     #print("Label & handle =", label, label_h)
-        #     distinct_label_records.append((label,(long_mm,short_mm),ic_cnt,oc_cnt))
-        #     polygon_details_by_record[(label,(long_mm,short_mm),ic_cnt,oc_cnt)] = (pts,hunch_list,f_nets,ply_status)
+
+        for single_label in labels:
+            record = (single_label, (long_mm, short_mm), ic_cnt, oc_cnt)
+
+            distinct_label_records.append(record)
+            polygon_details_by_record[record] = (pts,hunch_list,f_nets,ply_status )
+        
     # Count identical tuples
     tuple_counts = Counter(distinct_label_records) 
-    print("Distinct count :", tuple_counts)
+    #print("Distinct count :", tuple_counts)
     # Calculate quantity
     label_counts = defaultdict(int)
     for item, duplicate_count in tuple_counts.items():
