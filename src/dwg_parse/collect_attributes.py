@@ -31,8 +31,8 @@ def _collect_attribute_texts(msp) -> list[tuple[float, float, str]]:
     Text is returned raw — each caller applies its own cleaning, the same way
     it already does for TEXT/MTEXT.
     """
-    attdefs: list[tuple[float, float, str]] = []
-    attribs: list[tuple[float, float, str]] = []
+    attdefs: list[tuple[float, float, str, str]] = []
+    attribs: list[tuple[float, float, str, str]] = []
 
     for ent in msp:
         try:
@@ -41,21 +41,23 @@ def _collect_attribute_texts(msp) -> list[tuple[float, float, str]]:
                 txt = (ent.dxf.text or '').strip()
                 if txt:
                     pos = ent.dxf.insert
-                    attdefs.append((pos.x, pos.y, txt))
+                    handle_id = ent.dxf.handle
+                    attdefs.append((pos.x, pos.y, txt, handle_id))
             elif dxftype == 'INSERT':
                 for att in (ent.attribs or []):
                     try:
                         txt = (att.dxf.text or '').strip()
                         if txt:
                             pos = att.dxf.insert
-                            attribs.append((pos.x, pos.y, txt))
+                            handle_id = att.dxf.handle
+                            attribs.append((pos.x, pos.y, txt, handle_id))
                     except Exception:
                         continue
         except Exception:
             continue
 
     # All ATTDEFs identical → nobody filled the template in; ignore them.
-    if len(attdefs) > 1 and len({t for _, _, t in attdefs}) == 1:
+    if len(attdefs) > 1 and len({t for _, _, t,_ in attdefs}) == 1:
         attdefs = []
 
     return attribs + attdefs

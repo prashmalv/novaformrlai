@@ -1,6 +1,90 @@
 import math
 from src.dwg_parse.clean_text import _clean_mtext_full
+from src.dwg_parse.collect_attributes import _collect_attribute_texts
 from collections import defaultdict
+import re
+
+pattern = r'^[A-GI-Z]{1,4}[-_ ]?\d{1,5}(?:[A-Z]{1,4})?$' 
+
+
+def expand_labels(label: str) -> list[str]:
+
+    label = label.strip().upper().replace('%%U', '')
+
+    # Skip all labels starting with H.
+    if label.startswith('H'):
+        return [label]
+
+    def normalize(value):
+        value = value.strip()
+        return re.sub(
+            r'^([A-Z]{1,4})\s*-?\s*(\d+[A-Z]?)$',
+            r'\1\2',
+            value
+        )
+
+    # 1. Expand ranges
+    range_pattern = (
+        r'^([A-Z]{1,4})\s*-?\s*(\d+)\s+TO\s+'
+        r'(?:[A-Z]{1,4}\s*-?\s*)?(\d+)([A-Z]?)$'
+    )
+
+    rm = re.fullmatch(range_pattern, label)
+
+    if rm:
+        prefix = rm.group(1)
+        start = int(rm.group(2))
+        end = int(rm.group(3))
+        suffix = rm.group(4)
+
+        if start <= end:
+            return [
+                f"{prefix}{i}{suffix}"
+                for i in range(start, end + 1)
+            ]
+
+        return [label]
+
+    # 2. Expand comma-separated labels
+    if ',' in label:
+        parts = [p.strip() for p in label.split(',')]
+
+        result = []
+        last_prefix = ''
+
+        for part in parts:
+            if not part:
+                continue
+
+            match = re.fullmatch(
+                r'([A-Z]{1,4})\s*-?\s*(\d+[A-Z]?)',
+                part
+            )
+
+            number_match = re.fullmatch(
+                r'(\d+[A-Z]?)',
+                part
+            )
+
+            if match:
+                last_prefix = match.group(1)
+                result.append(normalize(part))
+
+            elif number_match and last_prefix:
+                result.append(
+                    f"{last_prefix}{number_match.group(1)}"
+                )
+
+            else:
+                result.append(part)
+
+        return result
+
+    # 3. Normalize individual label
+    lb = []
+    if re.fullmatch(pattern, label):
+        lb=[label]
+    return lb
 
 
 def get_labels(msp,Labels,label_handle):    
@@ -15,11 +99,21 @@ def get_labels(msp,Labels,label_handle):
                 txt = _clean_mtext_full(txt)
                 insert = entity.dxf.insert
             handle= entity.dxf.handle
-            txt = txt.upper()
-            if txt and (txt.startswith("S") or txt.startswith("C") or txt.startswith('L')):
+            txt = txt.strip().upper()
+            if txt:
                 Labels.append((float(insert.x), float(insert.y), txt,handle ))   # useful for uniqueness
                 label_handle[handle] = txt
-            sorted_labels = sorted(Labels, key=lambda x: x[2])            
+    # Labels are not always TEXT/MTEXT — some drawings carry them as block
+    # attributes on an identification layer.  Unfilled template placeholders
+    # are dropped inside the helper.
+    for _ax, _ay, _araw, _handle in _collect_attribute_texts(msp):
+        try:
+            _acleaned = _clean_mtext_full(_araw)
+        except Exception:
+            continue
+        if _acleaned:
+            Labels.append((_ax, _ay, _acleaned, _handle))
+    sorted_labels = sorted(Labels, key=lambda x: x[2])            
     # return Labels,label_handle
     return sorted_labels,label_handle
 
