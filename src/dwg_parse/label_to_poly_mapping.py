@@ -19,14 +19,7 @@ def get_labels(msp,Labels,label_handle):
             if txt and (txt.startswith("S") or txt.startswith("C") or txt.startswith('L')):
                 Labels.append((float(insert.x), float(insert.y), txt,handle ))   # useful for uniqueness
                 label_handle[handle] = txt
-            import re
-
-            sorted_labels = sorted(
-                Labels,
-                key=lambda x: (
-                    re.match(r'([A-Z]+)(\d+)', x[2]).group(1),
-                    int(re.match(r'([A-Z]+)(\d+)', x[2]).group(2))
-                ))               
+            sorted_labels = sorted(Labels, key=lambda x: x[2])            
     # return Labels,label_handle
     return sorted_labels,label_handle
 
