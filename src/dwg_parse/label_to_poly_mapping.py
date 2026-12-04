@@ -1,5 +1,6 @@
 import math
 from src.dwg_parse.clean_text import _clean_mtext_full
+from collections import defaultdict
 
 
 def get_labels(msp,Labels,label_handle):    
@@ -43,6 +44,7 @@ def clean_points(pts):
                              abs(cleaned[0][1] - cleaned[-1][1]) < 1e-6:
         cleaned.pop()
     return cleaned
+
 def get_polygons(msp,Polygon):
     for entity in msp.query("LWPOLYLINE"):
         handle = entity.dxf.handle
@@ -61,9 +63,8 @@ def get_polygons(msp,Polygon):
 
 
 
-# -------------------------------------------------
 # 3. True geometric distance (point → line segment)
-# -------------------------------------------------
+
 def point_to_segment_distance(px, py, x1, y1, x2, y2):
     dx = x2 - x1
     dy = y2 - y1
@@ -75,47 +76,6 @@ def point_to_segment_distance(px, py, x1, y1, x2, y2):
     proj_y = y1 + t * dy
     return math.hypot(px - proj_x, py - proj_y)
 
-def distance_to_polyline(px, py, vertices):
-    min_d = float("inf")
-    n = len(vertices)
-    for i in range(n):
-        x1, y1 = vertices[i]
-        x2, y2 = vertices[(i + 1) % n]
-        d = point_to_segment_distance(px, py, x1, y1, x2, y2)
-        if d < min_d:
-            min_d = d
-    return min_d
-
-
-poly_label = {}
-poly_dist = {}
-
-def label_to_poly_map (Labels,Polygon):
-    for lab in Labels:
-        text = lab['label']
-        px, py = lab['x'], lab['y']
-
-        label_handle = lab['handle']
-        best_handle = None
-        best_dist = float("inf")
-        print("handle label :", lab['handle'])
-        for handle, (verts,c_status) in Polygon.items():
-            d = distance_to_polyline(px, py, verts)
-            if d < best_dist:
-                best_dist = d
-                best_handle = handle
-        poly_label[best_handle]= label_handle,
-        print(" assigned L & Phandle label :", label_handle, best_handle)
-        poly_dist[best_handle] = best_dist if best_handle is not None else None
-    return poly_label, poly_dist    
-    # Mapping.append({
-    #     "text": text,
-    #     "x": px,
-    #     "y": py,
-    #     "entity_handle": lab["entity_handle"],
-    #     "polyline_handle": best_handle,
-    #     "distance": best_dist if best_handle is not None else None
-    # })
 def _label_to_polygon_edge_distance(lx, ly, poly):
     pts = poly[0]
     n = len(pts)
@@ -130,7 +90,6 @@ def _label_to_polygon_edge_distance(lx, ly, poly):
             best_dist = d
     return best_dist
 
-from collections import defaultdict
 def assign_labels_to_polygons(all_labels, sig_polys):
     poly_label = {}
     poly_dist = {}
@@ -146,13 +105,11 @@ def assign_labels_to_polygons(all_labels, sig_polys):
     iteration = 1
     while remaining_labels and remaining_polygons:
 
-        print(f"ITERATION {iteration}")
+        #print(f"ITERATION {iteration}")
 
         label_polyH_distance = []
 
-        # ----------------------------------------------------
         # Step 1: Find nearest polygon for every remaining label
-        # ----------------------------------------------------
 
         for label_idx, label_item in remaining_labels:
 

@@ -16,7 +16,7 @@ from src.dwg_parse.collect_attributes import _collect_attribute_texts
 from src.dwg_parse.is_annotation_layer import is_annotation_layer
 from src.models.element import StructuralElement, ElementType
 from src.engine.sharewall_accessories import _get_polygon_lengths
-from src.dwg_parse.label_to_poly_mapping import label_to_poly_map, get_labels,get_polygons, assign_labels_to_polygons
+from src.dwg_parse.label_to_poly_mapping import get_labels,get_polygons, assign_labels_to_polygons
 from src.engine.panel_optimizer import optimize_polygon_element
 from collections import Counter, defaultdict
 
@@ -263,25 +263,22 @@ def parse_nova_shear_walls(
         if _in_schedule_table(lx,ly):
             continue
         label_occurrences.append({'x': lx,'y': ly,'label': lbl_up,'handle': lhid,})
-    print("all labels =", all_labels)
+    #print("all labels =", all_labels)
 
     # Map polygon entity handles to label entity handles. The mapping helper
     # performs the global label-to-polygon assignment using boundary distance.
-    # poly_label, poly_dist = label_to_poly_map(label_occurrences,all_polygons)  
     poly_label, poly_dist = assign_labels_to_polygons(label_occurrences,all_polygons)
     # poly_label =  poly_label[best_handle]= lab["entity_handle"],
-    print("mapped poly distance ", poly_dist)
+    #print("mapped poly distance ", poly_dist)
     
     # ── Group polylines by label and build BOQ ─────────────────────────────
     from collections import defaultdict as _dd
     label_polys: dict = {}
     for poly_h, label_h in poly_label.items():
-        #print("P & L handle id =", poly_h, label_h)
         for ph,pts_ply_status in all_polygons.items():
-            #print('all p :',ph, pts_ply_status)
             if poly_h ==ph :
                 label1 = handle_id_label_dic[label_h]
-                print("Label,label_handle, poly_handle and distance=",label1,label_h,poly_h,poly_dist[poly_h])
+                #print("Label,label_handle, poly_handle and distance=",label1,label_h,poly_h,poly_dist[poly_h])
                 label_polys[label_h]=pts_ply_status
 
     # Classify each polygon and prepare unique element records            
@@ -316,7 +313,7 @@ def parse_nova_shear_walls(
             polygon_details_by_record[(label,(long_mm,short_mm),ic_cnt,oc_cnt)] = (pts,hunch_list,f_nets,ply_status)
     # Count identical tuples
     tuple_counts = Counter(distinct_label_records) 
-    print("Distinct count :", tuple_counts)
+    #print("Distinct count :", tuple_counts)
     # Calculate quantity
     label_counts = defaultdict(int)
     for item, duplicate_count in tuple_counts.items():
