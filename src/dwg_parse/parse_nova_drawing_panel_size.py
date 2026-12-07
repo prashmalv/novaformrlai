@@ -303,7 +303,7 @@ def _nearest_mtext_to_label(
         if d < min_dist:
             min_dist = d
             nearest_text = txt
-    #print(f'L_Txt :{label_text} or L_Han :{label_handle}, P_Txt :{nearest_text[2]} or P_Han :{nearest_text[3]} and Distance :{min_dist}')
+    #print(f'L_Txt :{label_text} and L_Han :{label_handle}, P_Txt :{nearest_text[2]} and P_Han :{nearest_text[3]} ,and Distance :{min_dist}')
     return nearest_text
 # --------------------nearest text end -------------------
 
