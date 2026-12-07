@@ -9,12 +9,9 @@ def _collect_texts(msp) -> list[tuple[float, float, str]]:
     for e in msp.query("TEXT"):
         try:
             txt = _normalize_dxf_codes(e.dxf.text).strip()
-            out.append((e.dxf.insert.x, e.dxf.insert.y, txt))
-            # try:
-            #     float(txt)
-            #     continue
-            # except:
-            #     print("Text :",txt)
+            handle_id = e.dxf.handle
+            out.append((e.dxf.insert.x, e.dxf.insert.y, txt, handle_id))
+           
         except Exception:
             pass
     for e in msp.query("MTEXT"):
@@ -27,18 +24,15 @@ def _collect_texts(msp) -> list[tuple[float, float, str]]:
                 except Exception:
                     continue
             txt = _normalize_dxf_codes(txt)
-            out.append((e.dxf.insert.x, e.dxf.insert.y, txt))
-            # try:
-            #     float(txt)
-            #     continue
-            # except:
-            #     print("Mtext:", txt)
+            handle_id = e.dxf.handle
+            out.append((e.dxf.insert.x, e.dxf.insert.y, txt, handle_id))
+          
         except Exception:
             pass
     # Labels held as block attributes rather than TEXT/MTEXT.
-    for x, y, raw in _collect_attribute_texts(msp):
+    for x, y, raw,han_id in _collect_attribute_texts(msp):
         try:
-            out.append((x, y, _normalize_dxf_codes(raw).strip()))
+            out.append((x, y, _normalize_dxf_codes(raw).strip()),han_id)
         except Exception:
             pass
     return out

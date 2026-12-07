@@ -34,7 +34,7 @@ _NOVA_LABEL_RE = re.compile(
 
 
 def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
-    for tx, ty, txt in all_texts:
+    for tx, ty, txt, handle_id in all_texts:
         pos_key = (round(tx), round(ty))
         if pos_key in seen_pos:
             continue
@@ -59,6 +59,7 @@ def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
                 'leg2_w': leg2_w, 'leg2_h': leg2_h,
                 'dim1': max(leg1_w, leg1_h, leg2_w, leg2_h),
                 'dim2': min(leg1_w, leg2_w),
+                'handle':handle_id,
             })
             continue
         m1 = _SHEAR_WALL_LABEL_RE.search(txt)
@@ -73,6 +74,7 @@ def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
                 'etype': etype_raw,
                 'is_lcol_paren': False,
                 'dim1': dim1, 'dim2': dim2,
+                'handle':handle_id,
             })
             continue
         # pattern for without dimension label
@@ -84,6 +86,7 @@ def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
                 'etype': '',
                 'is_lcol_paren': False,
                 'dim1': 0, 'dim2': 0,
+                'handle':handle_id,
             })
             continue
 
@@ -101,6 +104,7 @@ def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
             'floor': floor_str, 'etype': etype_raw,
             'is_lcol_paren': False,
             'dim1': dim1, 'dim2': dim2,
+            'handle':handle_id,
         })
 
     return col_labels

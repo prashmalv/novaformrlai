@@ -27,7 +27,7 @@ def _rcol_panels_from_elev(
     """
     from collections import Counter
     wh_found: list[tuple[int, int]] = []
-    for tx, ty, t in texts:
+    for tx, ty, t, _ in texts:
         m = _NOVA_WxH_RE.match(t.strip())
         if not m:
             continue
@@ -124,7 +124,7 @@ def _text_chain_around_column(
     while True:
         candidates = []
 
-        for idx, (tx, ty, _) in enumerate(texts):
+        for idx, (tx, ty, _, _) in enumerate(texts):
             if idx in used:
                 continue
 
@@ -132,7 +132,7 @@ def _text_chain_around_column(
             min_chain_dist = float("inf")
 
             for chain_i in chain_idx:
-                cx, cy, _ = texts[chain_i]
+                cx, cy, _, _ = texts[chain_i]
 
                 d = math.hypot(tx - cx, ty - cy)
 
@@ -187,7 +187,7 @@ def _panels_around_column(
     H_widths: list[str] = []
     flat_widths: list[int] = []
 
-    for _, _, txt in text_chain:
+    for _, _, txt, _ in text_chain:
 
         txt = txt.strip().upper()
 
@@ -284,6 +284,8 @@ def _nearest_mtext_to_label(
     coordinates.
     """
     lx, ly = lbl['x'], lbl['y']
+    label_text = lbl.get('raw_text', '').upper().strip()
+    label_handle = lbl['handle']
 
     min_dist = float('inf')
     nearest_text = None
@@ -301,7 +303,7 @@ def _nearest_mtext_to_label(
         if d < min_dist:
             min_dist = d
             nearest_text = txt
-
+    #print(f'L_Txt :{label_text} or L_Han :{label_handle}, P_Txt :{nearest_text[2]} or P_Han :{nearest_text[3]} and Distance :{min_dist}')
     return nearest_text
 # --------------------nearest text end -------------------
 
@@ -453,9 +455,8 @@ def parse_nova_drawing(
                 polylines, texts,
                 casting_height_mm=casting_height_mm,
                 product_height_mm=product_height_mm,
-                best_text = best_text,
-            )
-        elif best_text:  
+                best_text = best_text,)
+        elif best_text: 
             panel_entries = _panels_around_column(
                     polylines, texts,
                     casting_height_mm=casting_height_mm,
