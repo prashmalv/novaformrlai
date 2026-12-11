@@ -94,18 +94,20 @@ def _label_to_polygon_edge_distance(lx, ly, poly):
             best_dist = d
     return best_dist
 
+
+
+
 def assign_labels_to_polygons(all_labels, sig_polys):
     poly_label = {}
     poly_dist = {}
 
     # Preserve original label indices
     remaining_labels = list(enumerate(all_labels))
+        
 
     # Preserve polygon handle IDs
-    #remaining_polygons = [(poly['handle'], poly) for poly in sig_polys ]
     remaining_polygons = [(ply_handle,poly) for ply_handle,poly in sig_polys.items()]
-
-
+  
     iteration = 1
     while remaining_labels and remaining_polygons:
 

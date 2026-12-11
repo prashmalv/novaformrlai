@@ -1695,8 +1695,7 @@ class _DXFWorker_nova(QThread):
                     'mode': 'standard',
                     'detected': [], 'bboxes': [],
                     'polylines': [], 'scale': 1.0,
-                    'error': '''Either the label or dimension along with label is missing in the uploaded drawing. 
-                    Please make required changes and upload the drawing again.''', 
+                    'error': nova_err, 
                     'dxf_path': self._path,
                 })
             else:

@@ -148,14 +148,6 @@ def _get_total_waller_count(waller_list) -> tuple[int, list[dict[int, int]]]:
 
     return count, dia_dic
 
-# def _get_total_waller_count(waller_list) -> int:
-#     """Return total waller count from waller calculation result."""
-
-#     return sum(
-#         values[1]
-#         for item in waller_list
-#         for values in item.values()
-#     )
 
 def compute_sharewall_accessories(
     length_mm: float,

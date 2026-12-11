@@ -1,4 +1,5 @@
 import re
+_SW_LABEL_RE_COMMA = re.compile(r'^(?:[A-Z])\d+[A-Z]?(?:,(?:[A-Z])\d+[A-Z]?)*$')
 
 # L-shaped column format: L-COL:-(400X3000)+(400X1500)
 _L_COL_RE = re.compile(
@@ -35,6 +36,8 @@ _NOVA_LABEL_RE = re.compile(
 
 def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
     for tx, ty, txt, handle_id in all_texts:
+        if txt.upper().startswith("H"):
+            continue
         pos_key = (round(tx), round(ty))
         if pos_key in seen_pos:
             continue
@@ -52,7 +55,7 @@ def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
             leg2_w, leg2_h = int(m2.group(4)), int(m2.group(5))
             seen_pos.add(pos_key)
             col_labels.append({
-                'x': tx, 'y': ty, 'raw_text': txt,
+                'x': tx, 'y': ty, 'label': txt,
                 'floor': floor_str, 'etype': 'LCOL',
                 'is_lcol_paren': True,
                 'leg1_w': leg1_w, 'leg1_h': leg1_h,
@@ -69,7 +72,7 @@ def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
             dim2 = int(m1.group(3))
             seen_pos.add(pos_key)
             col_labels.append({
-                'x': tx, 'y': ty, 'raw_text': txt,
+                'x': tx, 'y': ty, 'label': txt,
                 'floor': '',
                 'etype': etype_raw,
                 'is_lcol_paren': False,
@@ -79,9 +82,10 @@ def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
             continue
         # pattern for without dimension label
         pttern = bool(re.fullmatch(pattern, txt))
-        if pttern:
+        comma_pattern = _SW_LABEL_RE_COMMA.match(txt)
+        if pttern or comma_pattern:
             col_labels.append({
-                'x': tx, 'y': ty, 'raw_text': txt,
+                'x': tx, 'y': ty, 'label': txt,
                 'floor': '',
                 'etype': '',
                 'is_lcol_paren': False,
@@ -100,7 +104,7 @@ def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
         dim2 = int(m.group(4))
         seen_pos.add(pos_key)
         col_labels.append({
-            'x': tx, 'y': ty, 'raw_text': txt,
+            'x': tx, 'y': ty, 'label': txt,
             'floor': floor_str, 'etype': etype_raw,
             'is_lcol_paren': False,
             'dim1': dim1, 'dim2': dim2,

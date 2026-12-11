@@ -2,7 +2,10 @@ from src.models.element import StructuralElement, ElementBOQ, ElementType,PanelE
 from src.dwg_parse.collect_text import _collect_texts
 from src.dwg_parse.collect_polylines import _collect_polylines
 from src.dwg_parse.collect_label_from_nova_output import collect_labels
-
+from src.dwg_parse.label_to_poly_mapping import assign_labels_to_polygons
+from src.dwg_parse.parse_nova_shear_walls import _SW_LABEL_RE_COMMA, _elem_type
+import math
+from collections import Counter, defaultdict
 import math
 import re
 try:
@@ -19,13 +22,14 @@ def _rcol_panels_from_elev(
     texts: list[tuple[float, float, str]],
     product_height_mm: float,
     search_radius: float = 3000.0,
-) -> list[PanelEntry]:
+) -> tuple[list[PanelEntry], int, int]:
     """
     For round columns (R-COL) the plan view is a circle with no flat panels.
     The engineer labels panel sizes as WxH MTEXT in the elevation view nearby.
     Collect those WxH labels and return them as PanelEntry objects.
     """
-    from collections import Counter
+    ic_cnt =0
+    oc_cnt=0
     wh_found: list[tuple[int, int]] = []
     for tx, ty, t, _ in texts:
         m = _NOVA_WxH_RE.match(t.strip())
@@ -46,7 +50,7 @@ def _rcol_panels_from_elev(
             quantity=qty,
             is_corner=False,
         ))
-    return entries
+    return (entries,ic_cnt,oc_cnt)
 
 
 def _nearest_numeric_text(
@@ -66,8 +70,6 @@ def _nearest_numeric_text(
     return best_v
 
 # --------------- chain start------------------------------------
-import math
-from collections import Counter
 
 TEXT_CHAIN_TOL = 670.0  # max hop distance (drawing units) for the text chain
 
@@ -164,12 +166,11 @@ def _text_chain_around_column(
 
 
 def _panels_around_column(
-    polylines: list[dict],
     texts: list[tuple[float, float, str]],
     casting_height_mm: float,
     product_height_mm: float,
     best_text = tuple,
-) -> list[PanelEntry]:
+) -> tuple[list[PanelEntry], int, int]:
     """
     Find all 80mm-thick rectangles adjacent to `col`, read their panel widths
     from nearby MTEXT, and return a deduplicated list of PanelEntry objects.
@@ -212,7 +213,7 @@ def _panels_around_column(
             flat_widths.append(int(txt))
         else:
             continue
-    from collections import Counter
+    
     width_counts = Counter(flat_widths)
     h_counts = Counter(H_widths)
 
@@ -251,7 +252,7 @@ def _panels_around_column(
             quantity=width_counts[w],
             is_corner=False,
         ))
-    return entries
+    return (entries, ic_qty, oc_qty)
 # -------------------nearest mtext start--------------
 
 def _dist_point_to_bbox_edge(x: float, y: float, p: tuple) -> float:
@@ -284,7 +285,7 @@ def _nearest_mtext_to_label(
     coordinates.
     """
     lx, ly = lbl['x'], lbl['y']
-    label_text = lbl.get('raw_text', '').upper().strip()
+    label_text = lbl.get('label', '').upper().strip()
     label_handle = lbl['handle']
 
     min_dist = float('inf')
@@ -346,17 +347,23 @@ def parse_nova_drawing(
         msp = doc.modelspace()
     except Exception as e:
         return [], [], f"Cannot read modelspace: {e}"
-
+    print("texting start")
     texts     = _collect_texts(msp)
-    polylines = _collect_polylines(msp)
+    print("texting end")
+
+    polylines = {}
+    polylines = _collect_polylines(msp,polylines)
     
     if not texts:
         return [], [], "No text entities found — is this a Nova labelled drawing?"
+    if not polylines:
+            return [], [], "No polygon found in the drawing"
 
     # ── Step 1: collect all column labels ────────────────────────────────────
     col_label: list[dict] = []
     seen_pos: set[tuple[int, int]] = set()  # deduplicate duplicate TEXT entities
     col_labels = collect_labels(texts,col_label, seen_pos)
+    #print("col_lbs abd polinines =", col_labels,polylines)
 
     if not col_labels:
         return [], [], (
@@ -365,9 +372,18 @@ def parse_nova_drawing(
             "'R-COL:-Ø1200X2470', 'L-COL:-(400X3000)+(400X1500)'\n"
             f"Sample texts found: {[t for _, _, t in texts[:10]]}"
         )
-    # ── Step 2: for each label, find column outline and read panels ───────────
+    print("labels =", col_label)
+    print("polys =", polylines)
+    poly_label, poly_dist = assign_labels_to_polygons(col_labels,polylines)
+    print('mapping for nova =',poly_label)
+    label_to_polygon = {label: poly for poly,label in poly_label.items()}
+    print("mapping label to poly =", label_to_polygon)
+
+    # ── Step 2: for each label, find column outline and read panels ─────────── 
     elements: list[StructuralElement] = []
     boqs:     list[ElementBOQ] = []
+    distinct_label_records = []
+    polygon_details_by_record = {}
 
     for lbl in col_labels:
         lx, ly    = lbl['x'], lbl['y']
@@ -376,102 +392,89 @@ def parse_nova_drawing(
         floor_str = lbl['floor']
         etype_raw = lbl['etype']
         is_lcol   = lbl.get('is_lcol_paren', False)
-        tol       = 0.20  # 20 % dimensional tolerance for outline matching
-        raw_text1 = lbl.get('raw_text', '').upper().strip()
-        if raw_text1.startswith("C"):
-            e_type = ElementType.COLUMN
-        else:
-            e_type = ElementType.SHEAR_WALL
+        raw_text1 = lbl.get('label', '').upper().strip()
+        lb_handle = lbl['handle']
+        ply_handle = label_to_polygon[lb_handle]
+        # get polygon properties
+        ply_properties = polylines[ply_handle]
+        pts, ply_status, long_mm_dim, short_mm_dim = ply_properties
 
         # ── Nearest mtext outline to this label ──────────────────────────
         best_text = _nearest_mtext_to_label(lbl, texts)
+        # find nearest polygon to label
+
         if best_text is None:
             continue   # no outline near this label; skip (or log it)
         
         
         # ── Build element ─────────────────────────────────────────────────
         if etype_raw == 'RCOL':
-            elem_type = ElementType.COLUMN
             notes     = "Round column"
             length_mm = float(max(dim1, dim2))
             width_mm  = float(min(dim1, dim2))
-            label_str = (
-                f"{floor_str + '-' if floor_str else ''}R-COL "
-                f"{int(length_mm)}x{int(width_mm)}"
-            )
-        elif is_lcol:
-            elem_type = ElementType.COLUMN
-            notes     = "L-shaped column"
-            leg1_w = lbl['leg1_w']; leg1_h = lbl['leg1_h']
-            leg2_w = lbl['leg2_w']; leg2_h = lbl['leg2_h']
-            if dim1 and dim2:
-                length_mm = float(max(dim1, dim2))
-                width_mm  = float(min(dim1, dim2))
-            else:
-                length_mm = float(max(leg1_w, leg1_h, leg2_w, leg2_h))
-                width_mm  = float(min(leg1_w, leg2_w))
-            label_str = (
-                f"{floor_str + '-' if floor_str else ''}L-COL "
-                f"({leg1_w}x{leg1_h})+({leg2_w}x{leg2_h})"
-            )
-        elif etype_raw == 'LCOL':
-            elem_type = ElementType.COLUMN
-            notes     = "L-shaped column"
-            length_mm = float(max(dim1, dim2))
-            width_mm  = float(min(dim1, dim2))
-            label_str = (
-                f"{floor_str + '-' if floor_str else ''}L-COL "
-                f"{int(length_mm)}x{int(width_mm)}"
-            )
+                 
         else:
-            elem_type = e_type
             notes     = ""
-            length_mm = float(max(dim1, dim2))
-            width_mm  = float(min(dim1, dim2))
-            label_str = raw_text1
-            # label_str = (
-            #     f"{floor_str + '-' if floor_str else ''}COL "
-            #     f"{int(length_mm)}x{int(width_mm)}"
-            # )
-
-        elem = StructuralElement(
-            element_type=elem_type,
-            label=label_str,
-            length_mm=length_mm,
-            width_mm=width_mm,
-            height_mm=casting_height_mm,
-            quantity=1,
-            notes=notes,
-            floor_label=floor_str,
-        )
-
+            length_mm = float(max(long_mm_dim, short_mm_dim))
+            width_mm  = float(min(long_mm_dim, short_mm_dim))
+              
         # ── Read panels ───────────────────────────────────────────────────
         if etype_raw == 'RCOL':
             # Round column: no 80mm plan-view panels; use WxH elevation labels
-            panel_entries = _rcol_panels_from_elev(lx, ly, texts, product_height_mm)
-        elif is_lcol:
+            panel_entries, ic_cnt, oc_cnt = _rcol_panels_from_elev(lx, ly, texts, product_height_mm)
+        elif is_lcol or best_text:
             # ── Panels (and the text chain) around that outline ───────────────
-            panel_entries = _panels_around_column(
-                polylines, texts,
+            panel_entries, ic_cnt, oc_cnt = _panels_around_column(
+                texts,
                 casting_height_mm=casting_height_mm,
                 product_height_mm=product_height_mm,
                 best_text = best_text,)
-        elif best_text: 
-            panel_entries = _panels_around_column(
-                    polylines, texts,
-                    casting_height_mm=casting_height_mm,
-                    product_height_mm=product_height_mm,
-                    best_text = best_text,) 
-            
+                   
         else:
-            panel_entries = []
+            panel_entries,ic_cnt,oc_cnt = [],0,0
 
+        if _SW_LABEL_RE_COMMA.match(raw_text1):
+            labels = [x.strip() for x in raw_text1.split(",")]
+        else:
+            labels = [raw_text1]
+        for label in labels:
+            record = (label,(round(length_mm),round(width_mm)),ic_cnt,oc_cnt)
+            distinct_label_records.append(record)
+            polygon_details_by_record[record]=(panel_entries,pts,ply_status,notes,floor_str)
+
+    # count unique label
+    distinct_tuple_cnt = Counter(distinct_label_records)
+    # Calculate quantity
+    label_counts = defaultdict(int)
+    for item, dup_cnt in distinct_tuple_cnt.items():
+        label,dimension,ic_cnt,oc_cnt = item
+        label_counts[label] +=1
+        countlb = label_counts[label]
+        if countlb == 1:
+            new_label = label
+        else:
+            new_label = f"{label}_dup{countlb - 1}"
+        length_mm,width_mm = dimension 
+        panel_entries,pts,ply_status,notes,floor_str = polygon_details_by_record[item]
+        elem = StructuralElement(
+                element_type=_elem_type(new_label),
+                label=new_label,
+                length_mm=length_mm,
+                width_mm=width_mm,
+                height_mm=casting_height_mm,
+                quantity=dup_cnt,
+                notes=notes,
+                floor_label=floor_str,
+                polygon_pts=pts,
+                poly_close_status=ply_status
+            )
         if not panel_entries:
             boq = ElementBOQ(
                 element=elem, panels=[],
                 warnings=["No panel rectangles detected around this element"],
             )
         else:
+            #print("Penal entries :", panel_entries)
             boq = ElementBOQ(element=elem, panels=panel_entries)
 
         elements.append(elem)

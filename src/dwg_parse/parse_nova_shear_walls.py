@@ -39,12 +39,12 @@ _SW_LABEL_RE_COMMA = re.compile(r'^(?:[A-Z])\d+[A-Z]?(?:,(?:[A-Z])\d+[A-Z]?)*$')
 pattern =   r'^[A-GI-Z]{1,4}(?:[-_ ]?\d{1,5})?(?:[A-Z]{1,4})?$'
 
 # Column labels may contain a hyphen, underscore, or space before the number.
-_COLUMN_PREFIX = re.compile(r'^C[-_ ]?\d', re.I)
-
 def _elem_type(label: str) -> 'ElementType':
-        """Return the structural element type based on its label prefix."""
-        label = label.strip()
-        return ElementType.COLUMN if _COLUMN_PREFIX.match(label) else ElementType.SHEAR_WALL
+    return (
+        ElementType.COLUMN
+        if label.strip().upper().startswith('C')
+        else ElementType.SHEAR_WALL
+    )
 
 
 def _classify_polygon_corners(pts: list,threshold: float = 200,) -> list:
@@ -315,7 +315,6 @@ def parse_nova_shear_walls(
 
         for single_label in labels:
             record = (single_label, (long_mm, short_mm), ic_cnt, oc_cnt)
-
             distinct_label_records.append(record)
             polygon_details_by_record[record] = (pts,hunch_list,f_nets,ply_status )
         
