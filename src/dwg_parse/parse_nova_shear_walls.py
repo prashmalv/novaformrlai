@@ -33,7 +33,7 @@ except ImportError:
     C1, or W2. The more specific comma-separated pattern handles labels such as
     A1,A2 that represent multiple labels in one text entity.
 """
-_SW_LABEL_RE = re.compile(r'^(?![Hh0-9])[A-Za-z]')
+_SW_LABEL_RE = re.compile(r'^(?![Hh0-9])[A-Za-z]{5,}')
 _SW_LABEL_RE_COMMA = re.compile(r'^(?:[A-Z])\d+[A-Z]?(?:,(?:[A-Z])\d+[A-Z]?)*$')
 
 pattern =   r'^[A-GI-Z]{1,4}(?:[-_ ]?\d{1,5})?(?:[A-Z]{1,4})?$'
@@ -47,72 +47,203 @@ def _elem_type(label: str) -> 'ElementType':
     )
 
 
-def _classify_polygon_corners(pts: list,threshold: float = 200,) -> list:
-    """
-    Classify polygon vertices as OC80, IC100, or Hunch.
-    Rules:
-      - Angles around 90 degrees:
-          * Hunch if either adjacent edge < 200 mm.
-          * Otherwise retain OC80/IC100.
-      - Reflex angles:
-          * Hunch for the angled corners identified by the
-            project rule (approximately 210-240 or 300-340 degrees).
-      - Other corners retain OC80/IC100 classification.
-    """
+
+def _classify_polygon_corners(
+    pts: list[tuple[float, float]],
+    min_edge_length: float = 200.0,
+    min_oc_angle: float = 85.0,
+    max_oc_angle: float = 95.0,
+) -> list[str]:
+
     n = len(pts)
 
+    # Calculate signed area to determine polygon winding.
     signed_area = sum(
         pts[i][0] * pts[(i + 1) % n][1]
         - pts[(i + 1) % n][0] * pts[i][1]
-        for i in range(n))
+        for i in range(n)
+    )
+
+    # if abs(signed_area) < 1e-9:
+    #     raise ValueError("Polygon has zero or near-zero area.")
 
     is_ccw = signed_area > 0
     corners = []
 
     for i in range(n):
+
         prev = pts[(i - 1) % n]
         curr = pts[i]
         nxt = pts[(i + 1) % n]
 
+        # Two adjacent edge vectors
         e_in = (curr[0] - prev[0], curr[1] - prev[1])
-        e_out = ( nxt[0] - curr[0],nxt[1] - curr[1])
+        e_out = (nxt[0] - curr[0], nxt[1] - curr[1])
 
-        len_in = math.hypot(*e_in)
-        len_out = math.hypot(*e_out)
+        # Calculate adjacent edge lengths
+        len1 = math.hypot(*e_in)
+        len2 = math.hypot(*e_out)
 
-        cross = (e_in[0] * e_out[1] - e_in[1] * e_out[0])
-        dot = (e_in[0] * e_out[0] + e_in[1] * e_out[1])
+        # Calculate cross product
+        cross = (
+            e_in[0] * e_out[1]
+            - e_in[1] * e_out[0]
+        )
 
-        turn_angle = math.degrees(math.atan2(abs(cross), dot))
-
+        # Determine corner type
         if is_ccw:
-            angle = 180 - turn_angle if cross > 0 else 180 + turn_angle
+            is_ic = cross < 0
         else:
-            angle = 180 + turn_angle if cross > 0 else 180 - turn_angle
+            is_ic = cross > 0
 
-        short_edge = min(len_in, len_out) < threshold
-
-        # Reflex/diagonal hunch angles observed in this drawing.
-        angled_hunch = (185 < angle < 265 or 275 < angle < 355 )    #  (210 < angle < 240 or 300 < angle < 340 )
-
-        # Near-90-degree corner with a short adjacent edge.
-        right_angle_hunch = (88 <= angle <= 93 and short_edge)
-
-        if angled_hunch:
-            corners.append(f"Hunch 200")
-            continue
-        short_length = round(min(len_in, len_out))
-        if right_angle_hunch:
-            corners.append(f"Hunch {short_length}")
+        # Skip zero-length edges
+        if len1 < 1e-9 or len2 < 1e-9:
             continue
 
-        # Preserve original OC/IC classification.
-        if is_ccw:
-            corners.append("IC100" if cross < 0 else "OC80")
+        # Calculate turn angle
+        dot = (
+            e_in[0] * e_out[0]
+            + e_in[1] * e_out[1]
+        )
+
+        turn_angle = math.degrees(
+            math.atan2(abs(cross), dot)
+        )
+
+        # Calculate interior angle
+        angle = 180.0 - turn_angle
+
+        if is_ic:
+
+            # IC100 rule:
+            # Both edge lengths must be >= minimum length
+            # AND angle must be between 85 and 95 degrees.
+            if min(len1, len2) < min_edge_length:
+                hunch_length = round(min(len1, len2))
+                if hunch_length ==0:
+                    hunch_length =200
+                corners.append(f"Hunch {hunch_length}")
+
+            elif min_oc_angle <= angle <= max_oc_angle:
+                corners.append("IC100")
+
+            else:
+                corners.append("Hunch 200")
+
         else:
-            corners.append("OC80" if cross < 0 else "IC100")
+
+            # OC80 rule
+            if min_oc_angle <= angle <= max_oc_angle:
+                corners.append("OC80")
+
+            else:
+                corners.append("Hunch 200")
 
     return corners
+
+
+# def _classify_polygon_corners(
+#     pts: list[tuple[float, float]],
+#     min_edge_length: float = 200.0,
+#     min_oc_angle: float = 85.0,
+#     max_oc_angle: float = 95.0,
+# ) -> list[dict]:
+#     """
+#     Classify polygon corners as OC80, IC100, or Hunch.
+
+#     IC100:
+#         If either adjacent edge is shorter than 200 mm,
+#         classify as Hunch with minimum edge length.
+
+#     OC80:
+#         If angle is between 88 and 93 degrees,
+#         classify as OC80.
+#         Otherwise, classify as Hunch with length 200 mm.
+#     """
+
+#     n = len(pts)
+#     # Calculate signed area to determine polygon winding.
+#     signed_area = sum(
+#         pts[i][0] * pts[(i + 1) % n][1]
+#         - pts[(i + 1) % n][0] * pts[i][1]
+#         for i in range(n))
+
+#     if abs(signed_area) < 1e-9:
+#         raise ValueError("Polygon has zero or near-zero area.")
+
+#     is_ccw = signed_area > 0
+#     corners = []
+#     for i in range(n):
+
+#         prev = pts[(i - 1) % n]
+#         curr = pts[i]
+#         nxt = pts[(i + 1) % n]
+
+#         # Two adjacent edge vectors
+#         e_in = (curr[0] - prev[0], curr[1] - prev[1] )
+#         e_out = (nxt[0] - curr[0],nxt[1] - curr[1])
+
+#         # Calculate adjacent edge lengths
+#         len1 = math.hypot(*e_in)
+#         len2 = math.hypot(*e_out)
+
+#         # Calculate cross product
+#         cross = ( e_in[0] * e_out[1] - e_in[1] * e_out[0])
+
+#         # Determine corner type
+#         if is_ccw:
+#             is_ic = cross < 0
+#         else:
+#             is_ic = cross > 0
+
+#         hunch_length = 0.0
+#         angle = None
+
+#         if is_ic:
+
+#             # IC100 rule
+#             if min(len1, len2) < min_edge_length:
+#                 corner_type = "Hunch"
+#                 hunch_length = round(min(len1, len2))
+#                 if hunch_length ==0:
+#                     hunch_length = 200
+#                 corners.append( f'{corner_type} {hunch_length}')
+#             else:
+#                 corner_type = "IC100"
+#                 corners.append(corner_type)
+
+#         else:
+
+#             # Calculate interior angle
+#             dot = (
+#                 e_in[0] * e_out[0]
+#                 + e_in[1] * e_out[1]
+#             )
+
+#             if len1 == 0 or len2 == 0:
+#                 # corner_type = "Hunch"
+#                 # hunch_length = 200
+#                 # corners.append(f'{corner_type} {hunch_length}')
+#                 continue
+
+#             else:
+#                 # Turn angle
+#                 turn_angle = math.degrees(
+#                     math.atan2(abs(cross), dot)
+#                 )
+
+#                 # Interior angle
+#                 angle = 180.0 - turn_angle
+
+#                 if min_oc_angle <= angle <= max_oc_angle:
+#                     corner_type = "OC80"
+#                     corners.append(corner_type)
+#                 else:
+#                     corner_type = "Hunch"
+#                     hunch_length = 200
+#                     corners.append(f'{corner_type} {hunch_length}')
+
+#     return corners
 
 
 def _compute_polygon_face_nets(pts: list, corners: list) -> list:
@@ -259,14 +390,17 @@ def parse_nova_shear_walls(
 
     label_occurrences = []
     for lx, ly, ltxt, lhid in all_labels:
-        if not (_SW_LABEL_RE.match(ltxt) or _SW_LABEL_RE_COMMA.match(ltxt)):
+        if (_SW_LABEL_RE.match(ltxt)):
             continue
         lbl_up = ltxt.upper()
         if _sched_labels and lbl_up not in _sched_labels:
             continue
         if _in_schedule_table(lx,ly):
             continue
-        label_occurrences.append({'x': lx,'y': ly,'label': lbl_up,'handle': lhid,})
+        if (re.fullmatch(pattern, lbl_up) or _L_COL_RE.search(lbl_up) or _SHEAR_WALL_LABEL_RE.search(lbl_up) or _NOVA_LABEL_RE.search(lbl_up) or _SW_LABEL_RE_COMMA.match(lbl_up)):
+            label_occurrences.append({'x': lx,'y': ly,'label': lbl_up,'handle': lhid,})
+        else:
+            continue
     #print("all labels =", all_labels)
 
     # Map polygon entity handles to label entity handles. The mapping helper

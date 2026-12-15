@@ -181,7 +181,6 @@ def _panels_around_column(
 
 
     text_chain = _text_chain_around_column(best_text, texts, TEXT_CHAIN_TOL)
-    #print("this chain :", text_chain)
 
     oc_qty = 0
     ic_qty = 0
@@ -347,9 +346,7 @@ def parse_nova_drawing(
         msp = doc.modelspace()
     except Exception as e:
         return [], [], f"Cannot read modelspace: {e}"
-    print("texting start")
     texts     = _collect_texts(msp)
-    print("texting end")
 
     polylines = {}
     polylines = _collect_polylines(msp,polylines)
@@ -363,7 +360,6 @@ def parse_nova_drawing(
     col_label: list[dict] = []
     seen_pos: set[tuple[int, int]] = set()  # deduplicate duplicate TEXT entities
     col_labels = collect_labels(texts,col_label, seen_pos)
-    #print("col_lbs abd polinines =", col_labels,polylines)
 
     if not col_labels:
         return [], [], (
@@ -372,12 +368,9 @@ def parse_nova_drawing(
             "'R-COL:-Ø1200X2470', 'L-COL:-(400X3000)+(400X1500)'\n"
             f"Sample texts found: {[t for _, _, t in texts[:10]]}"
         )
-    print("labels =", col_label)
-    print("polys =", polylines)
+    #print("polys =", polylines)
     poly_label, poly_dist = assign_labels_to_polygons(col_labels,polylines)
-    print('mapping for nova =',poly_label)
     label_to_polygon = {label: poly for poly,label in poly_label.items()}
-    print("mapping label to poly =", label_to_polygon)
 
     # ── Step 2: for each label, find column outline and read panels ─────────── 
     elements: list[StructuralElement] = []

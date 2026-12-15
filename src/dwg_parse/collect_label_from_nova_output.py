@@ -17,9 +17,8 @@ _SHEAR_WALL_LABEL_RE = re.compile(
     re.IGNORECASE,)
 
 #r'^[A-ZA-Z]{1,2}[-_ ]?[1-3]$'
-pattern =   r'^[A-GI-Z]{1,4}[-_  ]?\d{1,3}$'
-
-
+pattern =   r'^[A-GI-Z]{1,4}[-_  ]?\d{1,3}(?:[A-Z]{1})?$'
+_exclude_h_ic_oc = re.compile(r'^(?!H|OC|IC)[A-Z]{1,2}$', re.IGNORECASE)
 _NOVA_LABEL_RE = re.compile(
     # Floor prefix: named (GF/FF/SF/TF/RF/BF/LG/PH) OR basement B1-B9
     # OR numbered floors 1F-99F / 1A-9A — deliberately excludes bare R/L
@@ -83,7 +82,8 @@ def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
         # pattern for without dimension label
         pttern = bool(re.fullmatch(pattern, txt))
         comma_pattern = _SW_LABEL_RE_COMMA.match(txt)
-        if pttern or comma_pattern:
+        exclude_hicoc = _exclude_h_ic_oc.search(txt)
+        if pttern or comma_pattern or exclude_hicoc:
             col_labels.append({
                 'x': tx, 'y': ty, 'label': txt,
                 'floor': '',

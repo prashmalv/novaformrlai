@@ -671,7 +671,7 @@ def make_element_diagram(boq: ElementBOQ, dxf_doc=None, dpi: int = 90) -> bytes:
     """
     el       = boq.element
     poly_pts = getattr(el, 'polygon_pts', None) or []
-    is_complex = len(poly_pts) > 4
+    is_complex = len(poly_pts) >= 4
 
     # ── 0. Pre-defined client shape image (highest priority) ──────────────────
     img_path = _static_image_path(el.label)
