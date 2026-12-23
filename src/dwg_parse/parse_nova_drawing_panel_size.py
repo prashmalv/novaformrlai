@@ -4,6 +4,7 @@ from src.dwg_parse.collect_polylines import _collect_polylines
 from src.dwg_parse.collect_label_from_nova_output import collect_labels
 from src.dwg_parse.label_to_poly_mapping import assign_labels_to_polygons
 from src.dwg_parse.parse_nova_shear_walls import _SW_LABEL_RE_COMMA, _elem_type
+from src.dwg_parse.merge_hollow_polygons import _merge_hollow_polygons
 import math
 from collections import Counter, defaultdict
 import math
@@ -434,7 +435,10 @@ def parse_nova_drawing(
             record = (label,(round(length_mm),round(width_mm)),ic_cnt,oc_cnt)
             distinct_label_records.append(record)
             polygon_details_by_record[record]=(panel_entries,pts,ply_status,notes,floor_str)
-
+            print("panel and point :", panel_entries, pts)
+        merged_hollow_records, normal_records = _merge_hollow_polygons(
+                    distinct_label_records,
+                    polygon_details_by_record)
     # count unique label
     distinct_tuple_cnt = Counter(distinct_label_records)
     # Calculate quantity

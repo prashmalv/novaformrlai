@@ -44,7 +44,7 @@ def _collect_polylines(msp,Polygon):
         dimension_1, dimension_2 = Long_Short_MM(pts)
         long_mm  = round(max(dimension_1, dimension_2))
         short_mm = round(min(dimension_1, dimension_2))
-        if short_mm <= 105 or len(pts) < 4:
+        if short_mm <= 105 or len(pts) <= 2:
                 continue
         #Polygon.append((long_mm,short_mm,pts,handle_id, ply_status))
         Polygon[handle_id]=(pts,ply_status,long_mm,short_mm)

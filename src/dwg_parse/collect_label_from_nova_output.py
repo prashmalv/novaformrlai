@@ -83,7 +83,7 @@ def collect_labels(all_texts,col_labels, seen_pos) ->list[dict]:
         pttern = bool(re.fullmatch(pattern, txt))
         comma_pattern = _SW_LABEL_RE_COMMA.match(txt)
         exclude_hicoc = _exclude_h_ic_oc.search(txt)
-        if pttern or comma_pattern or exclude_hicoc:
+        if pttern or comma_pattern or exclude_hicoc or txt.endswith(('INNER','OUTER')):
             col_labels.append({
                 'x': tx, 'y': ty, 'label': txt,
                 'floor': '',
