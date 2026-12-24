@@ -44,6 +44,8 @@ _BORDER = '#888888'
 _SUMFG  = '#222222'
 _SUMBG  = '#F8F4F4'
 _SUMBDR = '#CCAAAA'
+# Outline colour per polygon when one element has several
+_OUTLINES = [_RED, '#1B7F3B', '#B36B00', '#6A2C91']
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -100,12 +102,26 @@ def _figsize(w_norm: float, h_norm: float, max_side: float = 3.6):
     return min(fw, max_side), min(fh, max_side)
 
 
-def _draw_polygon(ax, nxs, nys, corners):
+def _as_polygon_list(pts) -> list:
+    """
+    Accept one polygon [(x, y), ...] or several [[(x, y), ...], ...] and
+    return a list of valid polygons (3 or more vertices each).
+    """
+    if not pts:
+        return []
+    first = pts[0]
+    # In a single polygon, the first item is a point, so first[0] is a number.
+    is_single = len(first) > 0 and not hasattr(first[0], '__len__')
+    polys = [pts] if is_single else pts
+    return [list(p) for p in polys if len(p) >= 3]
+
+
+def _draw_polygon(ax, nxs, nys, corners, color=_RED):
     """Fill + outline the polygon; mark OC80 (dots) and IC100 (squares)."""
     ax.fill(nxs, nys, color=_FILL, zorder=1)
     cxs = nxs + [nxs[0]]
     cys = nys + [nys[0]]
-    ax.plot(cxs, cys, color=_RED, linewidth=2.0, zorder=2)
+    ax.plot(cxs, cys, color=color, linewidth=2.0, zorder=2)
 
     mk = min(max(nxs) - min(nxs), max(nys) - min(nys)) * 0.045
     mk = max(mk, 0.018)
@@ -246,14 +262,16 @@ def _render_l_shape(ax, pts, corners, raw_w, raw_h, scale):
     _dim_arrow(ax, (w_n + 0.12, 0), (w_n + 0.12, h_n), f'{int(raw_h)}mm')
 
 
-def _render_generic_polygon(ax, pts, corners, raw_w, raw_h, scale):
+def _render_generic_polygon(ax, shapes, raw_w, raw_h, scale):
     """
-    Fallback renderer for T / E / CUSTOM shapes.
-    Draws from normalised polygon vertices; adds bounding-box dimensions.
+    Draw one or more polygons on the same axes.
+    `shapes` is a list of (normalised_pts, corners), all sharing one origin and
+    scale, so the polygons keep their real positions relative to each other.
+    Dimension arrows show the combined bounding box.
     """
-    nxs = [p[0] for p in pts]
-    nys = [p[1] for p in pts]
-    _draw_polygon(ax, nxs, nys, corners)
+    for i, (pts, corners) in enumerate(shapes):
+        _draw_polygon(ax, [p[0] for p in pts], [p[1] for p in pts], corners,
+                      color=_OUTLINES[i % len(_OUTLINES)])
 
     w_n = raw_w / scale
     h_n = raw_h / scale
@@ -368,27 +386,34 @@ def make_rect_diagram(length_mm: float, width_mm: float,
 def make_polygon_diagram(pts: list, label: str = '',
                          boq: ElementBOQ = None, dpi: int = 90) -> bytes:
     """
-    Generate a shape diagram for any polygon element.
+    Generate a shape diagram for a polygon element.
 
-    Detects shape type (RECTANGLE / L / T / E / CUSTOM), draws the appropriate
-    template scaled to actual dimensions, adds overall L and W dimension
-    arrows, and shows a panel-summary table below.
+    `pts` may be one polygon or a list of polygons. All polygons are drawn in
+    the same diagram with overall L and W dimension arrows, followed by one
+    panel-summary table.
     """
-    if not pts or len(pts) < 3:
+    polys = _as_polygon_list(pts)
+    if not polys:
         return make_rect_diagram(500, 300, label=label, boq=boq, dpi=dpi)
 
-    # ── Classify ──────────────────────────────────────────────────────────────
-    try:
-        from src.parsers.dwg_parser import _classify_polygon_corners
-        corners = _classify_polygon_corners(pts)
-    except Exception:
-        corners = ['OC80'] * len(pts)
+    # ── Classify corners (per polygon) ────────────────────────────────────────
+    corner_sets = []
+    for poly in polys:
+        try:
+            from src.parsers.dwg_parser import _classify_polygon_corners
+            corner_sets.append(_classify_polygon_corners(poly))
+        except Exception:
+            corner_sets.append(['OC80'] * len(poly))
 
-    shape_type = detect_shape_type(pts, corners)
+    # ── Normalise (one shared origin and scale) ───────────────────────────────
+    all_pts = [pt for poly in polys for pt in poly]
+    nxs, nys, scale, raw_w, raw_h = _normalize(all_pts)
 
-    # ── Normalise ─────────────────────────────────────────────────────────────
-    nxs, nys, scale, raw_w, raw_h = _normalize(pts)
-    n_pts = [(nxs[i], nys[i]) for i in range(len(nxs))]
+    shapes, start = [], 0
+    for poly, corners in zip(polys, corner_sets):
+        end = start + len(poly)
+        shapes.append((list(zip(nxs[start:end], nys[start:end])), corners))
+        start = end
 
     w_n, h_n = raw_w / scale, raw_h / scale
     fw, fh   = _figsize(w_n, h_n)
@@ -402,12 +427,8 @@ def make_polygon_diagram(pts: list, label: str = '',
     ax.set_aspect('equal')
     ax.axis('off')
 
-    # ── Render shape ──────────────────────────────────────────────────────────
-    if shape_type == 'L_SHAPE':
-        _render_l_shape(ax, n_pts, corners, raw_w, raw_h, scale)
-    else:
-        # T_SHAPE, E_SHAPE, CUSTOM — all drawn faithfully from vertices
-        _render_generic_polygon(ax, n_pts, corners, raw_w, raw_h, scale)
+    # ── Render shape(s) ───────────────────────────────────────────────────────
+    _render_generic_polygon(ax, shapes, raw_w, raw_h, scale)
 
     if label:
         ax.set_title(label, fontsize=7.5, color='#444444', pad=2)
@@ -669,9 +690,12 @@ def make_element_diagram(boq: ElementBOQ, dxf_doc=None, dpi: int = 90) -> bytes:
       2. Generated polygon — L / T / E / CUSTOM from polygon_pts
       3. Generated rect    — columns and simple walls
     """
-    el       = boq.element
-    poly_pts = getattr(el, 'polygon_pts', None) or []
-    is_complex = len(poly_pts) >= 4
+    el        = boq.element
+    poly_ptss = getattr(el, 'polygon_pts', None) or []
+    print("poly_ptss=",poly_ptss)
+    polys     = _as_polygon_list(poly_ptss)
+    # Every vertex of every polygon, used to crop the DXF around all of them
+    all_pts   = [pt for poly in polys for pt in poly]
 
     # ── 0. Pre-defined client shape image (highest priority) ──────────────────
     img_path = _static_image_path(el.label)
@@ -679,8 +703,8 @@ def make_element_diagram(boq: ElementBOQ, dxf_doc=None, dpi: int = 90) -> bytes:
         return _embed_static_image(img_path, boq, dpi=dpi)
 
     # ── 1. DXF region (pixel-perfect from actual drawing) ─────────────────────
-    if dxf_doc is not None and is_complex:
-        img = extract_dxf_region_image(dxf_doc, poly_pts, dpi=dpi)
+    if dxf_doc is not None and polys:
+        img = extract_dxf_region_image(dxf_doc, all_pts, dpi=dpi)
         if img:
             try:
                 from PIL import Image as PILImage
@@ -688,7 +712,7 @@ def make_element_diagram(boq: ElementBOQ, dxf_doc=None, dpi: int = 90) -> bytes:
                 arr_dxf = np.array(pil_img)
                 fw, fh  = _figsize(pil_img.width, pil_img.height, max_side=3.6)
                 fig = plt.figure(figsize=(fw, fh + 0.85), dpi=dpi,
-                                 constrained_layout=True)
+                                constrained_layout=True)
                 gs  = gridspec.GridSpec(2, 1, height_ratios=[4, 1], figure=fig)
                 ax  = fig.add_subplot(gs[0])
                 ax2 = fig.add_subplot(gs[1])
@@ -705,9 +729,9 @@ def make_element_diagram(boq: ElementBOQ, dxf_doc=None, dpi: int = 90) -> bytes:
             except Exception:
                 pass
 
-    # ── 2. Generated polygon diagram ───────────────────────────────────────────
-    if is_complex:
-        return make_polygon_diagram(poly_pts, label=el.label, boq=boq, dpi=dpi)
+    # ── 2. Generated polygon diagram (all polygons together) ──────────────────
+    if polys:
+        return make_polygon_diagram(polys, label=el.label, boq=boq, dpi=dpi)
 
     # ── 3. Face-panel layout diagram (rectangular columns & shear walls) ───────
     if getattr(boq, 'face_panels', None):

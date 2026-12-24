@@ -5,9 +5,9 @@ from src.dwg_parse.collect_label_from_nova_output import collect_labels
 from src.dwg_parse.label_to_poly_mapping import assign_labels_to_polygons
 from src.dwg_parse.parse_nova_shear_walls import _SW_LABEL_RE_COMMA, _elem_type
 from src.dwg_parse.merge_hollow_polygons import _merge_hollow_polygons
+from src.dwg_parse.panel_entries_novad import _PanelEntriesNovaDrawing
 import math
 from collections import Counter, defaultdict
-import math
 import re
 try:
     import ezdxf
@@ -171,7 +171,7 @@ def _panels_around_column(
     casting_height_mm: float,
     product_height_mm: float,
     best_text = tuple,
-) -> tuple[list[PanelEntry], int, int]:
+) -> tuple[list[PanelEntry], int, int,dict]:
     """
     Find all 80mm-thick rectangles adjacent to `col`, read their panel widths
     from nearby MTEXT, and return a deduplicated list of PanelEntry objects.
@@ -183,76 +183,77 @@ def _panels_around_column(
 
     text_chain = _text_chain_around_column(best_text, texts, TEXT_CHAIN_TOL)
 
-    oc_qty = 0
-    ic_qty = 0
-    H_widths: list[str] = []
-    flat_widths: list[int] = []
-
-    for _, _, txt, _ in text_chain:
-
-        txt = txt.strip().upper()
-
-        # Check IC
-        if re.fullmatch(r'IC', txt):
-            ic_qty += 1
-
-        # Check OC
-        elif re.fullmatch(r'OC', txt):
-            oc_qty += 1
-
-        # Check H1, H4, H25 etc.
-        elif re.fullmatch(r'H\d{1,3}', txt):
-            H_widths.append(str(txt))
-
-        # Check dimensions like 600X1237 or 80X5250
-        elif m := re.fullmatch(r'(\d{2,3})X\d{4}', txt):
-            flat_widths.append(int(m.group(1)))
-
-        # Check flat widths like 90, 200, 500, 600
-        elif re.fullmatch(r'\d{2,3}', txt):
-            flat_widths.append(int(txt))
-        else:
-            continue
     
-    width_counts = Counter(flat_widths)
-    h_counts = Counter(H_widths)
+    entries, ic_qty, oc_qty, panel_text_chain = _PanelEntriesNovaDrawing(text_chain,product_height_mm)
+    return (entries, ic_qty, oc_qty, panel_text_chain)
 
-    entries: list[PanelEntry] = []
-    if oc_qty:
-        entries.append(PanelEntry(
-            size_label=f"OC80X{int(product_height_mm)}",
-            width_mm=80.0,
-            height_mm=product_height_mm,
-            quantity=oc_qty,
-            is_corner=True,
-        ))
-    if ic_qty:
-        entries.append(PanelEntry(
-            size_label=f"IC100X{int(product_height_mm)}",
-            width_mm=100.0,
-            height_mm=product_height_mm,
-            quantity=ic_qty,
-            is_corner=True,
-            is_inner_corner=True,
-        ))
+    # for _, _, txt, handle_id in text_chain:
 
-    for w in sorted(h_counts.keys(), reverse=True):
-            entries.append(PanelEntry(
-                size_label=f"{w}X{int(product_height_mm)}",
-                width_mm=float(200),
-                height_mm=product_height_mm,
-                quantity=h_counts[w],
-                is_corner=False,
-            ))
-    for w in sorted(width_counts.keys(), reverse=True):
-        entries.append(PanelEntry(
-            size_label=f"{w}X{int(product_height_mm)}",
-            width_mm=float(w),
-            height_mm=product_height_mm,
-            quantity=width_counts[w],
-            is_corner=False,
-        ))
-    return (entries, ic_qty, oc_qty)
+    #     txt = txt.strip().upper()
+
+    #     # Check IC
+    #     if re.fullmatch(r'IC', txt):
+    #         ic_qty += 1
+
+    #     # Check OC
+    #     elif re.fullmatch(r'OC', txt):
+    #         oc_qty += 1
+
+    #     # Check H1, H4, H25 etc.
+    #     elif re.fullmatch(r'H\d{1,3}', txt):
+    #         H_widths.append(str(txt))
+
+    #     # Check dimensions like 600X1237 or 80X5250
+    #     elif m := re.fullmatch(r'(\d{2,3})X\d{4}', txt):
+    #         flat_widths.append(int(m.group(1)))
+    #         handle_panel_dic[handle_id]= int(m.group(1))
+
+    #     # Check flat widths like 90, 200, 500, 600
+    #     elif re.fullmatch(r'\d{2,3}', txt):
+    #         flat_widths.append(int(txt))
+    #         handle_panel_dic[handle_id]=int(txt)
+    #     else:
+    #         continue
+    
+    # width_counts = Counter(flat_widths)
+    # h_counts = Counter(H_widths)
+
+    # entries: list[PanelEntry] = []
+    # if oc_qty:
+    #     entries.append(PanelEntry(
+    #         size_label=f"OC80X{int(product_height_mm)}",
+    #         width_mm=80.0,
+    #         height_mm=product_height_mm,
+    #         quantity=oc_qty,
+    #         is_corner=True,
+    #     ))
+    # if ic_qty:
+    #     entries.append(PanelEntry(
+    #         size_label=f"IC100X{int(product_height_mm)}",
+    #         width_mm=100.0,
+    #         height_mm=product_height_mm,
+    #         quantity=ic_qty,
+    #         is_corner=True,
+    #         is_inner_corner=True,
+    #     ))
+
+    # for w in sorted(h_counts.keys(), reverse=True):
+    #         entries.append(PanelEntry(
+    #             size_label=f"{w}X{int(product_height_mm)}",
+    #             width_mm=float(200),
+    #             height_mm=product_height_mm,
+    #             quantity=h_counts[w],
+    #             is_corner=False,
+    #         ))
+    # for w in sorted(width_counts.keys(), reverse=True):
+    #     entries.append(PanelEntry(
+    #         size_label=f"{w}X{int(product_height_mm)}",
+    #         width_mm=float(w),
+    #         height_mm=product_height_mm,
+    #         quantity=width_counts[w],
+    #         is_corner=False,
+    #     ))
+    # return (entries, ic_qty, oc_qty, handle_panel_dic)
 # -------------------nearest mtext start--------------
 
 def _dist_point_to_bbox_edge(x: float, y: float, p: tuple) -> float:
@@ -389,6 +390,7 @@ def parse_nova_drawing(
         raw_text1 = lbl.get('label', '').upper().strip()
         lb_handle = lbl['handle']
         ply_handle = label_to_polygon[lb_handle]
+        #print("Hdle lbl and ply =",raw_text1,lb_handle, ply_handle)
         # get polygon properties
         ply_properties = polylines[ply_handle]
         pts, ply_status, long_mm_dim, short_mm_dim = ply_properties
@@ -418,7 +420,7 @@ def parse_nova_drawing(
             panel_entries, ic_cnt, oc_cnt = _rcol_panels_from_elev(lx, ly, texts, product_height_mm)
         elif is_lcol or best_text:
             # ── Panels (and the text chain) around that outline ───────────────
-            panel_entries, ic_cnt, oc_cnt = _panels_around_column(
+            panel_entries, ic_cnt, oc_cnt, panel_txt_chain = _panels_around_column(
                 texts,
                 casting_height_mm=casting_height_mm,
                 product_height_mm=product_height_mm,
@@ -434,13 +436,15 @@ def parse_nova_drawing(
         for label in labels:
             record = (label,(round(length_mm),round(width_mm)),ic_cnt,oc_cnt)
             distinct_label_records.append(record)
-            polygon_details_by_record[record]=(panel_entries,pts,ply_status,notes,floor_str)
-            print("panel and point :", panel_entries, pts)
-        merged_hollow_records, normal_records = _merge_hollow_polygons(
-                    distinct_label_records,
-                    polygon_details_by_record)
+            polygon_details_by_record[record]=(panel_entries,pts,ply_status,notes,floor_str,panel_txt_chain)
+            #print("panel and point :", panel_entries, pts)
+    merged_hollow_records, normal_records = _merge_hollow_polygons(
+                distinct_label_records,
+                polygon_details_by_record, product_height_mm)
+    #print('merge hollow =', merged_hollow_records)
     # count unique label
-    distinct_tuple_cnt = Counter(distinct_label_records)
+    # distinct_tuple_cnt = Counter(distinct_label_records)
+    distinct_tuple_cnt = Counter(normal_records)
     # Calculate quantity
     label_counts = defaultdict(int)
     for item, dup_cnt in distinct_tuple_cnt.items():
@@ -452,7 +456,7 @@ def parse_nova_drawing(
         else:
             new_label = f"{label}_dup{countlb - 1}"
         length_mm,width_mm = dimension 
-        panel_entries,pts,ply_status,notes,floor_str = polygon_details_by_record[item]
+        panel_entries,pts,ply_status,notes,floor_str,p_txt_chain = polygon_details_by_record[item]
         elem = StructuralElement(
                 element_type=_elem_type(new_label),
                 label=new_label,
@@ -462,7 +466,7 @@ def parse_nova_drawing(
                 quantity=dup_cnt,
                 notes=notes,
                 floor_label=floor_str,
-                polygon_pts=pts,
+                polygon_pts=[pts],
                 poly_close_status=ply_status
             )
         if not panel_entries:
@@ -476,7 +480,29 @@ def parse_nova_drawing(
 
         elements.append(elem)
         boqs.append(boq)
-
+    for merged in merged_hollow_records:
+            label = merged["label"]
+            panel_entry = merged["panels"]
+            #print('pts =',merged["polygon_pts"])
+            elem = StructuralElement(
+                element_type=_elem_type(label),
+                label=label,
+                length_mm=round(merged["length_mm"]),
+                width_mm=round(merged["width_mm"]),
+                height_mm=casting_height_mm,
+                quantity=1,
+                notes='Merged Hollow polygon',
+                floor_label=merged["floor_str"],
+                polygon_pts=merged["polygon_pts"],
+                poly_close_status=merged["ply_status"])
+            if not panel_entry:
+                boq = ElementBOQ(
+                        element=elem, panels=[],
+                        warnings=["No panel rectangles detected around this element"],)
+            else:
+                boq = ElementBOQ(element=elem, panels=panel_entry)
+            elements.append(elem)
+            boqs.append(boq)
     if not elements:
         return [], [], (
             "Labels were found but no column outlines could be matched.\n"

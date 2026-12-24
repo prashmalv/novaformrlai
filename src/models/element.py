@@ -38,7 +38,7 @@ class StructuralElement:
     notes: str = ""
     junction_type: JunctionType = JunctionType.NONE   # for complex walls
     floor_label: str = ""   # e.g. "GF", "1F", "2F" — for multi-floor tracking
-    polygon_pts: list = field(default_factory=list)  # raw DXF polygon vertices (mm)
+    polygon_pts: list[list] = field(default_factory=list)  # raw DXF polygon vertices (mm)
     poly_close_status: bool = False
 
     @property

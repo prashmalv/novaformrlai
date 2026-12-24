@@ -126,7 +126,7 @@ def compute_column_accessories(
         highlight_status = False
 
     elif polygon_pts:
-        hori_length, verti_length, diago_length = _get_polygon_lengths(polygon_pts)
+        hori_length, verti_length, diago_length = _get_polygon_lengths(polygon_pts[0])
         length4 = hori_length + verti_length + diago_length
         length41 = hori_length + verti_length
 
