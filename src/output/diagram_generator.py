@@ -692,7 +692,6 @@ def make_element_diagram(boq: ElementBOQ, dxf_doc=None, dpi: int = 90) -> bytes:
     """
     el        = boq.element
     poly_ptss = getattr(el, 'polygon_pts', None) or []
-    print("poly_ptss=",poly_ptss)
     polys     = _as_polygon_list(poly_ptss)
     # Every vertex of every polygon, used to crop the DXF around all of them
     all_pts   = [pt for poly in polys for pt in poly]

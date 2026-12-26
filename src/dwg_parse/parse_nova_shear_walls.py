@@ -384,12 +384,14 @@ def parse_nova_shear_walls(
     # Such plan labels must remain eligible for polygon matching; otherwise,
     # their polygons could be incorrectly assigned to a nearby scheduled label.
     # 4. Prepare label occurrences for global label-to-polygon matching
-
+    h_icoc = re.compile(r'^(?:H|IC|OC)', re.IGNORECASE)
     label_occurrences = []
     for lx, ly, ltxt, lhid in all_labels:
         if (_SW_LABEL_RE.match(ltxt)):
             continue
         lbl_up = ltxt.upper()
+        if h_icoc.match(lbl_up):
+            continue
         if _sched_labels and lbl_up not in _sched_labels:
             continue
         if _in_schedule_table(lx,ly):
@@ -454,9 +456,9 @@ def parse_nova_shear_walls(
 
         # Step 1: Merge hollow structures separately
 
-        merged_hollow_records, normal_records = _merge_hollow_polygons(
-            distinct_label_records,
-            polygon_details_by_record)
+    merged_hollow_records, normal_records = _merge_hollow_polygons(
+        distinct_label_records,
+        polygon_details_by_record, product_height_mm)
         
     # Count identical tuples
     # tuple_counts = Counter(distinct_label_records) 
@@ -487,7 +489,7 @@ def parse_nova_shear_walls(
             height_mm=product_height_mm,
             quantity=duplicate_count,
             notes=f"Polygon: {len(pts)} vertices, OC×{oc_cnt1}, IC×{ic_cnt1}",
-            polygon_pts=list(ptss),
+            polygon_pts=[ptss],
             poly_close_status= py_status,
         )
 
@@ -521,7 +523,7 @@ def parse_nova_shear_walls(
                 f"OC×{merged['oc_count']}, "
                 f"IC×{merged['ic_count']}"
             ),
-            polygon_pts=list(merged["polygon_pts"]),
+            polygon_pts=merged["polygon_pts"],
             poly_close_status=merged["ply_status"],
         )
 

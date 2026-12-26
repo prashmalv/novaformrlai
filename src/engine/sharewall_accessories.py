@@ -167,6 +167,7 @@ def compute_sharewall_accessories(
     Returns a ColumnAccessoryResult with per-row breakdown and totals.
     The caller should multiply totals by element.quantity for the project BOQ.
     """
+
     try:
         # get all vertices length
         hori_length, verti_length, diago_length = _get_polygon_lengths(polygon_pts[0])
