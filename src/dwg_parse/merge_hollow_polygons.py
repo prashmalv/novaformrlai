@@ -24,18 +24,6 @@ def _merge_hollow_polygons(distinct_label_records, polygon_details_by_record,pro
     for record in distinct_label_records:
 
         label = record[0]
-
-        # match = re.search(r'^(.*_H)_(INNER|OUTER)$', label, re.IGNORECASE)
-
-        # if match:
-
-        #     base_label = match.group(1)
-        #     polygon_type = match.group(2).upper()
-
-        #     hollow_groups[base_label][polygon_type] = record
-
-        # else:
-        #     normal_records.append(record)
         match = re.search(
             r'^(.+?)([_\-:])H\2(INNER|OUTER)$',
             label,
@@ -70,8 +58,6 @@ def _merge_hollow_polygons(distinct_label_records, polygon_details_by_record,pro
         #print("inner record and etail =", inner_record, inner_details)
         if point_list and isinstance(point_list[0], tuple):
             # Extract classification counts
-            # record = (single_label, (long_mm, short_mm), ic_cnt, oc_cnt)
-            # (pts,hunch_list,f_nets,ply_status )
             inner_ic = inner_record[2]   # ('RW1-H-INNER', (25075, 11684), 5, 0) 
             inner_oc = inner_record[3]
 

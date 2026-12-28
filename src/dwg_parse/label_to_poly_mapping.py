@@ -4,32 +4,6 @@ from src.dwg_parse.collect_attributes import _collect_attribute_texts
 from collections import defaultdict
 import re
 
-from src.engine.sharewall_accessories import _get_polygon_lengths
-def Long_Short_MM(pts):
-    """
-    Calculate the long and short dimensions of a polygon.
-    For a four-sided polygon with diagonal edges:
-        Long dimension = maximum edge length
-        Short dimension = minimum edge length
-    For other polygons:
-        Long and short dimensions are calculated
-        using the axis-aligned bounding box.
-    Returns:
-        h, w: (long dimension, short dimension)
-    """
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    hori, verticle, diago = _get_polygon_lengths(pts)
-    total_vert = hori + verticle + diago
-    if len(total_vert) ==4 and diago:
-        h = max(total_vert)
-        w = min(total_vert)
-    else:
-        w = max(xs) - min(xs)
-        h = max(ys) - min(ys)
-    return h,w
-
-
 def get_labels(msp,Labels,label_handle):    
     for entity in msp:
         if entity.dxftype() in ("TEXT", "MTEXT"):
@@ -85,9 +59,7 @@ def get_polygons(msp,Polygon):
 
         raw = [(float(x), float(y)) for x, y, *_ in entity.get_points("xy")]
         pts = clean_points(raw)
-        # h,w = Long_Short_MM(pts)
-        # if min(h,w) < 120:
-        #     continue
+        
         if len(pts) >= 2:
             Polygon[handle] = (pts,close_status)
     return Polygon

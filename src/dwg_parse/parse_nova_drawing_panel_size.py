@@ -441,8 +441,7 @@ def parse_nova_drawing(
     merged_hollow_records, normal_records = _merge_hollow_polygons(
                 distinct_label_records,
                 polygon_details_by_record, product_height_mm)
-    #print('merge hollow =', merged_hollow_records)
-    # count unique label
+   
     # distinct_tuple_cnt = Counter(distinct_label_records)
     distinct_tuple_cnt = Counter(normal_records)
     # Calculate quantity
